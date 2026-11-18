@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 250 33% 98%;
+  --foreground: 244 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 244 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 244 47% 11%;
+  --primary: 245 75% 58%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 250 40% 96%;
+  --secondary-foreground: 244 40% 20%;
+  --muted: 250 30% 96%;
+  --muted-foreground: 244 10% 40%;
+  --accent: 262 80% 96%;
+  --accent-foreground: 262 50% 28%;
+  --destructive: 350 78% 56%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 246 24% 90%;
+  --input: 246 24% 90%;
+  --ring: 245 75% 58%;
+  --zebra: 248 60% 97.5%;
+  --hover: 246 80% 96%;
+  color-scheme: light;
+}
+
+.dark {
+  --background: 246 36% 7%;
+  --foreground: 240 30% 96%;
+  --card: 246 30% 11%;
+  --card-foreground: 240 30% 96%;
+  --popover: 246 30% 11%;
+  --popover-foreground: 240 30% 96%;
+  --primary: 248 90% 74%;
+  --primary-foreground: 246 40% 10%;
+  --secondary: 246 22% 16%;
+  --secondary-foreground: 240 30% 96%;
+  --muted: 246 20% 16%;
+  --muted-foreground: 246 12% 72%;
+  --accent: 262 30% 20%;
+  --accent-foreground: 262 80% 90%;
+  --destructive: 350 72% 62%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 246 18% 20%;
+  --input: 246 18% 20%;
+  --ring: 248 90% 74%;
+  --zebra: 246 24% 13%;
+  --hover: 250 30% 18%;
+  color-scheme: dark;
+}
+
+* {
+  @apply border-border;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  @apply bg-background font-sans text-base text-foreground antialiased;
+  font-size: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
