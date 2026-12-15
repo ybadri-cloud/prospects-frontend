@@ -1,7 +1,7 @@
 import type { DashboardResponse } from '@/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download, RefreshCw, Search } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ProspectMatrix } from '@/components/dashboard/ProspectMatrix';
 import { SummaryCards } from '@/components/dashboard/SummaryCards';
@@ -246,36 +246,27 @@ export function DashboardPage() {
               className="h-10 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button type="button" variant="outline">
-                {t('dashboard.tags')}
-                {tags.length > 0 ? ` (${tags.length})` : ''}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent>
-              <div className="max-h-64 space-y-1 overflow-auto">
-                {(data?.availableTags.length ?? 0) === 0 && (
-                  <p className="text-sm text-muted-foreground">{t('dashboard.tagsEmpty')}</p>
-                )}
-                {data?.availableTags.map((tag) => (
-                  <label key={tag} className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 hover:bg-accent">
-                    <input
-                      type="checkbox"
-                      checked={tags.includes(tag)}
-                      onChange={() =>
-                        setTags((current) =>
-                          current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag],
-                        )
-                      }
-                    />
-                    <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', tagClass(tag))}>{tag}</span>
-                  </label>
-                ))}
-              </div>
-            </PopoverContent>
-          </Popover>
-          <AgentFilter agents={agents} available={data?.availableAgents ?? []} onChange={setAgents} />
+          <CheckboxFilter
+            label={t('dashboard.tags')}
+            searchLabel={t('dashboard.tagsSearch')}
+            emptyLabel={t('dashboard.tagsEmpty')}
+            noMatchLabel={t('dashboard.tagsNoMatch')}
+            selected={tags}
+            available={data?.availableTags ?? []}
+            onChange={setTags}
+            renderLabel={(tag) => (
+              <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', tagClass(tag))}>{tag}</span>
+            )}
+          />
+          <CheckboxFilter
+            label={t('dashboard.agents')}
+            searchLabel={t('dashboard.agentsSearch')}
+            emptyLabel={t('dashboard.agentsEmpty')}
+            noMatchLabel={t('dashboard.agentsNoMatch')}
+            selected={agents}
+            available={data?.availableAgents ?? []}
+            onChange={setAgents}
+          />
           <div className="flex rounded-lg border border-border p-1" role="group" aria-label={t('dashboard.sort')}>
             {(['all', 'with', 'without'] as const).map((value) => (
               <button
@@ -383,48 +374,68 @@ export function DashboardPage() {
   );
 }
 
-function AgentFilter({
-  agents,
+function CheckboxFilter({
+  label,
+  searchLabel,
+  emptyLabel,
+  noMatchLabel,
+  selected,
   available,
   onChange,
+  renderLabel,
 }: {
-  agents: string[];
+  label: string;
+  searchLabel: string;
+  emptyLabel: string;
+  noMatchLabel: string;
+  selected: string[];
   available: string[];
-  onChange: (agents: string[]) => void;
+  onChange: (next: string[]) => void;
+  renderLabel?: (item: string) => ReactNode;
 }) {
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
-  const shown = needle ? available.filter((name) => name.toLowerCase().includes(needle)) : available;
+  const shown = needle ? available.filter((item) => item.toLowerCase().includes(needle)) : available;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline">
-          {t('dashboard.agents')}
-          {agents.length > 0 ? ` (${agents.length})` : ''}
+          {label}
+          {selected.length > 0 ? ` (${selected.length})` : ''}
         </Button>
       </PopoverTrigger>
       <PopoverContent>
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('dashboard.agentsSearch')}
-          aria-label={t('dashboard.agentsSearch')}
-          className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
+            className="h-9 w-full rounded-lg border border-input bg-card pl-8 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
         <div className="mt-2 max-h-64 space-y-1 overflow-auto">
-          {shown.length === 0 && <p className="text-sm text-muted-foreground">{t('dashboard.agentsEmpty')}</p>}
-          {shown.map((name) => (
-            <label key={name} className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 hover:bg-accent">
+          {available.length === 0 && <p className="text-sm text-muted-foreground">{emptyLabel}</p>}
+          {available.length > 0 && shown.length === 0 && (
+            <p className="text-sm text-muted-foreground">{noMatchLabel}</p>
+          )}
+          {shown.map((item) => (
+            <label key={item} className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 hover:bg-accent">
               <input
                 type="checkbox"
-                checked={agents.includes(name)}
+                checked={selected.includes(item)}
                 onChange={() =>
-                  onChange(agents.includes(name) ? agents.filter((item) => item !== name) : [...agents, name])
+                  onChange(selected.includes(item) ? selected.filter((entry) => entry !== item) : [...selected, item])
                 }
               />
-              <span className="truncate" title={name}>
-                {name}
-              </span>
+              {renderLabel ? (
+                renderLabel(item)
+              ) : (
+                <span className="truncate" title={item}>
+                  {item}
+                </span>
+              )}
             </label>
           ))}
         </div>

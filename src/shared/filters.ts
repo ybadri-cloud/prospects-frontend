@@ -19,7 +19,7 @@ export const dashboardFilterSchema = z.object({
   start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Start date must be YYYY-MM-DD.'),
   end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'End date must be YYYY-MM-DD.'),
   includeArchived: z.boolean().default(false),
-  /** Prospects that have every one of these tags. Empty means no tag filter. */
+  /** Prospects that have any of these tags. Empty means no tag filter. */
   tags: z.array(z.string()).default([]),
   /** Prospects commented by any of these agents. Empty means no agent filter. */
   agents: z.array(z.string()).default([]),

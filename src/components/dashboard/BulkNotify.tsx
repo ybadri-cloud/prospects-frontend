@@ -1,4 +1,4 @@
-import { matchTeamLead, type DashboardProspect, type PublicTeamLead } from '@/shared';
+import { matchTeamLeadEmails, type DashboardProspect, type PublicTeamLead } from '@/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
 import { useState } from 'react';
@@ -53,22 +53,26 @@ export function BulkNotify({
     const matched: Outgoing[] = [];
     const unmatched: DashboardProspect[] = [];
     for (const prospect of prospects) {
-      const match = matchTeamLead(prospect.tags, activeLeads);
-      if (match) matched.push({ prospect, to: match.email });
-      else unmatched.push(prospect);
+      const recipients = matchTeamLeadEmails(prospect, activeLeads);
+      if (recipients.length > 0) {
+        for (const to of recipients) matched.push({ prospect, to });
+      } else {
+        unmatched.push(prospect);
+      }
     }
 
-    const outcome = matched.length > 0 ? await send.mutateAsync(matched) : { sentIds: [], failed: [] };
+    const outcome =
+      matched.length > 0 ? await send.mutateAsync(matched) : { sentCount: 0, sentIds: [], failed: [] };
     if (outcome.sentIds.length > 0) onDone(outcome.sentIds);
 
     if (unmatched.length > 0) {
-      setAlreadySent(outcome.sentIds.length);
+      setAlreadySent(outcome.sentCount);
       setHeldFailures(outcome.failed);
       setPicks({});
       setPendingPick(unmatched);
       return;
     }
-    setReport({ sent: outcome.sentIds.length, failed: outcome.failed });
+    setReport({ sent: outcome.sentCount, failed: outcome.failed });
   }
 
   async function sendPicked() {
@@ -79,7 +83,7 @@ export function BulkNotify({
     });
     const outcome = await send.mutateAsync(items);
     if (outcome.sentIds.length > 0) onDone(outcome.sentIds);
-    const sent = alreadySent + outcome.sentIds.length;
+    const sent = alreadySent + outcome.sentCount;
     const failed = [...heldFailures, ...outcome.failed];
     setPendingPick(null);
     setAlreadySent(0);
@@ -163,8 +167,8 @@ export function BulkNotify({
                 <div className="w-full text-left">
                   <p className="text-sm text-rose-600">{t('bulk.failed', { count: report.failed.length })}</p>
                   <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-sm text-muted-foreground">
-                    {report.failed.map((item) => (
-                      <li key={item.name}>
+                    {report.failed.map((item, idx) => (
+                      <li key={`${item.name}-${idx}`}>
                         {item.name}: {item.error}
                       </li>
                     ))}
@@ -183,13 +187,20 @@ function showError(error: unknown) {
   toast.error(error instanceof ApiError ? error.message : t('mail.failed'));
 }
 
-async function deliver(items: Outgoing[]): Promise<{ sentIds: number[]; failed: { name: string; error: string }[] }> {
-  const sentIds: number[] = [];
+async function deliver(
+  items: Outgoing[],
+): Promise<{ sentCount: number; sentIds: number[]; failed: { name: string; error: string }[] }> {
+  let sentCount = 0;
   const failed: { name: string; error: string }[] = [];
   const named = items.filter((item) => item.prospect.name.trim().length > 0);
+  const outcomes = new Map<number, { ok: number; fail: number }>();
+
   for (const item of items) {
-    if (!item.prospect.name.trim()) failed.push({ name: item.prospect.name || 'Prospect', error: t('bulk.nameRequired') });
+    if (!item.prospect.name.trim()) {
+      failed.push({ name: item.prospect.name || 'Prospect', error: t('bulk.nameRequired') });
+    }
   }
+
   for (let index = 0; index < named.length; index += 50) {
     const chunk = named.slice(index, index + 50);
     try {
@@ -208,16 +219,35 @@ async function deliver(items: Outgoing[]): Promise<{ sentIds: number[]; failed: 
           })),
         },
       });
-      for (const result of response.results) {
-        const prospect = chunk.find((item) => item.prospect.id === result.prospectId)?.prospect;
-        if (result.ok) sentIds.push(result.prospectId);
-        else failed.push({ name: prospect?.name ?? String(result.prospectId), error: result.error ?? t('mail.failed') });
-      }
+      response.results.forEach((result, i) => {
+        const item = chunk[i];
+        const prospectId = item?.prospect.id ?? result.prospectId;
+        const state = outcomes.get(prospectId) ?? { ok: 0, fail: 0 };
+        if (result.ok) {
+          sentCount += 1;
+          state.ok += 1;
+        } else {
+          state.fail += 1;
+          const label = item ? `${item.prospect.name} (${item.to})` : String(prospectId);
+          failed.push({ name: label, error: result.error ?? t('mail.failed') });
+        }
+        outcomes.set(prospectId, state);
+      });
     } catch (error) {
       const message = error instanceof ApiError ? error.message : t('mail.failed');
-      for (const item of chunk) failed.push({ name: item.prospect.name, error: message });
+      for (const item of chunk) {
+        const state = outcomes.get(item.prospect.id) ?? { ok: 0, fail: 0 };
+        state.fail += 1;
+        outcomes.set(item.prospect.id, state);
+        failed.push({ name: `${item.prospect.name} (${item.to})`, error: message });
+      }
       break;
     }
   }
-  return { sentIds, failed };
+
+  const sentIds: number[] = [];
+  for (const [prospectId, state] of outcomes) {
+    if (state.ok > 0 && state.fail === 0) sentIds.push(prospectId);
+  }
+  return { sentCount, sentIds, failed };
 }

@@ -11,12 +11,18 @@ export interface DashboardSummary {
   totalComments: number;
 }
 
+export interface SmartTag {
+  id: number | null;
+  name: string;
+}
+
 export interface DashboardProspect {
   id: number;
   name: string;
   email: string | null;
   phone: string | null;
   tags: string[];
+  smartTags?: SmartTag[];
   city: string | null;
   postalCode: string | null;
   createdAt: string;

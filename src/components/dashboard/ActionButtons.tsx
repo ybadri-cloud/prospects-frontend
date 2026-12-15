@@ -1,6 +1,7 @@
 import {
   copyPayload,
-  matchTeamLead,
+  matchTeamLeadEmails,
+  teamLeadProductTags,
   type ActionId,
   type DashboardProspect,
   type PublicTeamLead,
@@ -40,37 +41,76 @@ export function ActionButtons({ prospect }: { prospect: DashboardProspect }) {
   });
   const activeLeads = (leads.data?.teamLeads ?? []).filter((lead) => lead.active && lead.email);
   const send = useMutation({
-    mutationFn: (to: string) =>
-      api<{ sent: boolean }>('/api/email-templates/send', {
-        method: 'POST',
-        body: {
-          to,
-          name: prospect.name,
-          email: prospect.email ?? '',
-          city: prospect.city ?? '',
-          postalCode: prospect.postalCode ?? '',
-          sellsyUrl: prospect.sellsyUrl ?? '',
-          commentTotal: prospect.commentTotal,
-        },
-      }),
-    onSuccess: (_data, to) => {
+    mutationFn: async (recipients: string[]) => {
+      if (recipients.length === 1) {
+        await api<{ sent: boolean }>('/api/email-templates/send', {
+          method: 'POST',
+          body: {
+            to: recipients[0],
+            name: prospect.name,
+            email: prospect.email ?? '',
+            city: prospect.city ?? '',
+            postalCode: prospect.postalCode ?? '',
+            sellsyUrl: prospect.sellsyUrl ?? '',
+            commentTotal: prospect.commentTotal,
+          },
+        });
+        return { sent: recipients, failed: [] as string[] };
+      }
+
+      const sent: string[] = [];
+      const failed: string[] = [];
+      for (let index = 0; index < recipients.length; index += 50) {
+        const chunk = recipients.slice(index, index + 50);
+        const response = await api<{ results: Array<{ prospectId: number; ok: boolean; error?: string }> }>(
+          '/api/email-templates/send-bulk',
+          {
+            method: 'POST',
+            body: {
+              messages: chunk.map((to) => ({
+                prospectId: prospect.id,
+                to,
+                name: prospect.name,
+                email: prospect.email ?? '',
+                city: prospect.city ?? '',
+                postalCode: prospect.postalCode ?? '',
+                sellsyUrl: prospect.sellsyUrl ?? '',
+                commentTotal: prospect.commentTotal,
+              })),
+            },
+          },
+        );
+        response.results.forEach((result, i) => {
+          const recipient = chunk[i];
+          if (!recipient) return;
+          if (result.ok) sent.push(recipient);
+          else failed.push(`${recipient}: ${result.error ?? t('mail.failed')}`);
+        });
+      }
+      if (sent.length === 0 && failed.length > 0) {
+        throw new Error(failed[0]);
+      }
+      return { sent, failed };
+    },
+    onSuccess: ({ sent, failed }) => {
       setPickOpen(false);
-      setSentTo(to);
+      if (sent.length > 0) setSentTo(sent.join(', '));
+      for (const message of failed) toast.error(message);
     },
     onError: (error) => {
-      toast.error(error instanceof ApiError ? error.message : t('mail.failed'));
+      toast.error(error instanceof ApiError || error instanceof Error ? error.message : t('mail.failed'));
     },
   });
 
-  function openMail(email: string) {
-    send.mutate(email);
+  function openMail(recipients: string[]) {
+    send.mutate(recipients);
   }
 
   function sendEmail() {
     if (activeLeads.length === 0) return;
-    const match = matchTeamLead(prospect.tags, activeLeads);
-    if (match) {
-      openMail(match.email);
+    const recipients = matchTeamLeadEmails(prospect, activeLeads);
+    if (recipients.length > 0) {
+      openMail(recipients);
       return;
     }
     setPickOpen(true);
@@ -146,12 +186,14 @@ export function ActionButtons({ prospect }: { prospect: DashboardProspect }) {
                       className="flex w-full flex-col rounded-lg border border-border px-3 py-2 text-left hover:bg-accent"
                       onClick={() => {
                         setPickOpen(false);
-                        openMail(lead.email);
+                        openMail([lead.email]);
                       }}
                     >
                       <span className="text-sm font-semibold">{lead.name}</span>
                       <span className="text-xs text-muted-foreground">
-                        {[lead.country, lead.product].filter(Boolean).join(' · ') || lead.email}
+                        {[lead.country, teamLeadProductTags(lead).map((tag) => tag.name).join(', ')]
+                          .filter(Boolean)
+                          .join(' · ') || lead.email}
                       </span>
                     </button>
                   </li>
